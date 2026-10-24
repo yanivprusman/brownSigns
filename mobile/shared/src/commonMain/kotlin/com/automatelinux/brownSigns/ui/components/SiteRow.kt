@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.automatelinux.brownSigns.data.RankedSite
 import com.automatelinux.brownSigns.data.ALONGSIDE_M
+import com.automatelinux.brownSigns.data.BESIDE_ROAD_M
 import com.automatelinux.brownSigns.data.RouteSpot
 import com.automatelinux.brownSigns.geo.compassPoint
 import com.automatelinux.brownSigns.geo.formatDistance
@@ -196,7 +197,8 @@ fun routeProgress(spot: RouteSpot): String {
     val ahead = spot.aheadMetres ?: return "בק״מ ${(spot.alongMetres / 1_000).roundToInt()}"
     return when {
         ahead < -ALONGSIDE_M -> "מאחוריך"
-        ahead <= ALONGSIDE_M -> "לידך"
+        // Level with the phone but kilometres off the road is not beside it.
+        ahead <= ALONGSIDE_M -> if (spot.offMetres <= BESIDE_ROAD_M) "לידך" else "בגובה שלך בדרך"
         else -> "בעוד ${formatDistance(ahead)}"
     }
 }

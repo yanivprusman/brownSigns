@@ -6,8 +6,10 @@ viewpoint. This app is every one of them in the country, ordered by how far it
 is from where you are standing, with an arrow that keeps pointing at it as you
 turn.
 
-**5,997 destinations** — 116 national parks, 347 nature reserves, 338 museums,
-2,436 archaeological sites, 1,093 heritage sites, 750 attractions, 917 viewpoints.
+**6,708 destinations** — 116 national parks, 347 nature reserves, 338 museums,
+2,436 archaeological sites, 1,093 heritage sites, 750 attractions, 917 viewpoints,
+711 night campgrounds (חניוני לילה — KKL, the Parks Authority and private ones;
+an unnamed one is listed as "חניון לילה", since a place to sleep needs no name).
 
 ## The pieces
 

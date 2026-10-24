@@ -13,6 +13,7 @@ const CATEGORY_PLURAL: Record<Category, string> = {
   heritage: 'מורשת',
   attraction: 'אטרקציות',
   viewpoint: 'תצפיות',
+  camping: 'חניוני לילה',
 }
 
 const COMPASS = ['צפון', 'צפון-מזרח', 'מזרח', 'דרום-מזרח', 'דרום', 'דרום-מערב', 'מערב', 'צפון-מערב']

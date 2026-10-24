@@ -63,6 +63,7 @@ enum class Category(val he: String, val plural: String) {
     @SerialName("heritage") HERITAGE("אתר מורשת", "מורשת"),
     @SerialName("attraction") ATTRACTION("אתר תיירות", "אטרקציות"),
     @SerialName("viewpoint") VIEWPOINT("תצפית", "תצפיות"),
+    @SerialName("camping") CAMPING("חניון לילה", "חניוני לילה"),
 }
 
 @Serializable

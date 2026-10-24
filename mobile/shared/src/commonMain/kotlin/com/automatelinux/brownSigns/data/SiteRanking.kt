@@ -99,9 +99,9 @@ enum class RouteOrder {
 
     /**
      * The order the road reaches them — the next one coming up first. Only sites
-     * within [AHEAD_CORRIDOR_M] of the road are in this sequence: ordered by
-     * kilometre alone, a site 30 km off the road would sit between two that are
-     * beside it.
+     * within the driver's chosen detour ([AHEAD_LIMITS_M]) are listed: a site 20 km
+     * off the road is not "on the way", and in road order it would sit between two
+     * that are beside it. [countBeyondLimit] says how many were left out.
      */
     AHEAD,
 }
@@ -114,14 +114,12 @@ enum class RouteOrder {
  * the road is the same stop to a driver, and the top of the list then reads like
  * the road itself.
  *
- * [RouteOrder.AHEAD]: every site in the order the road reaches it — first the ones
- * within [AHEAD_CORRIDOR_M] of the road, then the ones farther off, then — once the
- * phone is on the road — the ones already behind it, the most recently passed
- * first (see [AheadGroup]). Each group follows the road, never distance from it:
- * that is the other order, and slipping into it partway down the list made the
- * kilometres jump about under a button that promised the road. Farther sites are
- * listed, not dropped: a list that silently lost sites would look exactly like one
- * that had none.
+ * [RouteOrder.AHEAD]: only sites within [aheadLimitMetres] of the road, in the
+ * order the road reaches them; then — once the phone is on the road — the ones
+ * already behind it, the most recently passed first. The farther ones are left
+ * out, not tacked on at the end: sorted after the near ones by any rule, they made
+ * the list's kilometres jump about under a button that promised the road. The
+ * screen says how many were left out and offers the other order.
  *
  * The NEAR_ROAD order depends only on the route, never on where the phone is, so it
  * does not reshuffle while driving — only the "in N km" figure moves. AHEAD moves a
@@ -137,6 +135,7 @@ fun rankAlongRoute(
     categories: Set<Category> = emptySet(),
     query: String = "",
     order: RouteOrder = RouteOrder.NEAR_ROAD,
+    aheadLimitMetres: Double = DEFAULT_AHEAD_LIMIT_M,
 ): List<RankedSite> {
     val from = originOnRoute?.takeIf { it.offMetres <= ON_ROUTE_M }
     val comparator = when (order) {
@@ -145,15 +144,13 @@ fun rankAlongRoute(
             { it.second.alongMetres },
         )
         RouteOrder.AHEAD -> compareBy<Pair<Site, RoutePosition>>(
-            { aheadGroup(it.second.offMetres, from?.let { f -> it.second.alongMetres - f.alongMetres }) },
-            {
-                val p = it.second
-                if (from != null && p.alongMetres - from.alongMetres < -ALONGSIDE_M) -p.alongMetres else p.alongMetres
-            },
+            { isPassed(it.second, from) },
+            { if (isPassed(it.second, from)) -it.second.alongMetres else it.second.alongMetres },
         )
     }
     return filterSites(sites, categories, query)
         .map { it to positions.getValue(it.id) }
+        .filter { order != RouteOrder.AHEAD || it.second.offMetres <= aheadLimitMetres }
         .sortedWith(comparator)
         .map { (site, position) ->
             val there = LatLon(site.lat, site.lon)
@@ -170,18 +167,20 @@ fun rankAlongRoute(
         }
 }
 
-/** The parts of a [RouteOrder.AHEAD] list, in the order they are listed. */
-enum class AheadGroup { ON_THE_WAY, OFF_THE_WAY, PASSED }
+private fun isPassed(p: RoutePosition, from: RoutePosition?) =
+    from != null && p.alongMetres - from.alongMetres < -ALONGSIDE_M
 
-/** Which part of a [RouteOrder.AHEAD] list a site belongs to; [aheadMetres] is null without a fix on the road. */
-fun aheadGroup(offMetres: Double, aheadMetres: Double?): AheadGroup = when {
-    aheadMetres != null && aheadMetres < -ALONGSIDE_M -> AheadGroup.PASSED
-    offMetres > AHEAD_CORRIDOR_M -> AheadGroup.OFF_THE_WAY
-    else -> AheadGroup.ON_THE_WAY
-}
+/** Behind the phone on the road — listed last in [RouteOrder.AHEAD]. */
+fun RouteSpot.isPassed(): Boolean = aheadMetres != null && aheadMetres < -ALONGSIDE_M
 
-/** [aheadGroup] for a ranked row. */
-fun RouteSpot.aheadGroup(): AheadGroup = aheadGroup(offMetres, aheadMetres)
+/** How many sites matching the filters [RouteOrder.AHEAD] leaves out for being farther than [aheadLimitMetres] off the road. */
+fun countBeyondLimit(
+    sites: List<Site>,
+    positions: Map<String, RoutePosition>,
+    categories: Set<Category>,
+    query: String,
+    aheadLimitMetres: Double,
+): Int = filterSites(sites, categories, query).count { positions.getValue(it.id).offMetres > aheadLimitMetres }
 
 /**
  * Sites whose name matches, for choosing one as a destination: names that start
@@ -216,8 +215,16 @@ private const val OFF_ROUTE_STEP_M = 100.0
 /** Farther than this from the road, the phone is not on the route and "in N km" is not said. */
 private const val ON_ROUTE_M = 2_000.0
 
-/** In [RouteOrder.AHEAD], farther than this from the road a site is out of the driving sequence. */
-const val AHEAD_CORRIDOR_M = 2_000.0
+/**
+ * How far off the road the driver will go — the choices [RouteOrder.AHEAD] offers.
+ * Straight-line distance from the road, so a dirt track makes the real detour longer.
+ */
+val AHEAD_LIMITS_M = listOf(1_000.0, 2_000.0, 5_000.0, 10_000.0, 20_000.0)
+
+const val DEFAULT_AHEAD_LIMIT_M = 2_000.0
+
+/** Within this far of the road, a site level with the phone is "beside you". */
+const val BESIDE_ROAD_M = 1_000.0
 
 /** Within this far along the road, a site is beside the phone rather than ahead of it or behind. */
 const val ALONGSIDE_M = 300.0

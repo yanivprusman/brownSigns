@@ -2,9 +2,10 @@ package com.automatelinux.brownSigns
 
 import com.automatelinux.brownSigns.data.model.Category
 import com.automatelinux.brownSigns.data.model.Site
-import com.automatelinux.brownSigns.data.AheadGroup
 import com.automatelinux.brownSigns.data.RouteOrder
-import com.automatelinux.brownSigns.data.aheadGroup
+import com.automatelinux.brownSigns.data.RouteSpot
+import com.automatelinux.brownSigns.data.countBeyondLimit
+import com.automatelinux.brownSigns.ui.components.routeProgress
 import com.automatelinux.brownSigns.data.rankAlongRoute
 import com.automatelinux.brownSigns.data.sitesNamed
 import com.automatelinux.brownSigns.geo.LatLon
@@ -85,7 +86,7 @@ class RouteOrderingTest {
     }
 
     @Test
-    fun aheadOrderFollowsTheRoadThenFarOnesThenPassedOnes() {
+    fun aheadOrderFollowsTheRoadThenPassedOnesAndLeavesFarOnesOut() {
         val sites = listOf(
             site("far", 31.07, 35.03), // ~2.9 km east, ahead
             site("lateWide", 31.09, 35.015), // ~1.4 km off, 9.9 km along
@@ -97,14 +98,15 @@ class RouteOrderingTest {
         val ranked = rankAlongRoute(
             sites, positions(straight, sites), me, straight.locate(me), order = RouteOrder.AHEAD,
         )
-        assertEquals(listOf("next", "soon", "lateWide", "far", "passed"), ranked.map { it.site.id })
+        assertEquals(listOf("next", "soon", "lateWide", "passed"), ranked.map { it.site.id })
+        assertEquals(1, countBeyondLimit(sites, positions(straight, sites), emptySet(), "", 2_000.0))
     }
 
     @Test
-    fun aheadOrderKeepsFarSitesInRoadOrderToo() {
-        // The far group once sorted by distance off the road, so the kilometres
-        // ahead jumped about under "הבא בדרך". Here off-road order is the reverse
-        // of road order: the road must win.
+    fun aWiderLimitBringsFarSitesIntoRoadOrder() {
+        // Before the limit, far sites were tacked on after the near ones, sorted by
+        // distance off the road — so the kilometres ahead jumped about under
+        // "הבא בדרך". Within the limit, the road decides, however far off.
         val sites = listOf(
             site("farLateNearer", 31.09, 35.022), // ~2.1 km off, 9.9 km along
             site("farEarlyFarther", 31.06, 35.04), // ~3.8 km off, 6.7 km along
@@ -112,13 +114,18 @@ class RouteOrderingTest {
         )
         val me = LatLon(31.05, 35.0)
         val ranked = rankAlongRoute(
-            sites, positions(straight, sites), me, straight.locate(me), order = RouteOrder.AHEAD,
+            sites, positions(straight, sites), me, straight.locate(me),
+            order = RouteOrder.AHEAD, aheadLimitMetres = 5_000.0,
         )
-        assertEquals(listOf("onRoad", "farEarlyFarther", "farLateNearer"), ranked.map { it.site.id })
-        assertEquals(
-            listOf(AheadGroup.ON_THE_WAY, AheadGroup.OFF_THE_WAY, AheadGroup.OFF_THE_WAY),
-            ranked.map { it.onRoute!!.aheadGroup() },
-        )
+        assertEquals(listOf("farEarlyFarther", "onRoad", "farLateNearer"), ranked.map { it.site.id })
+        assertEquals(0, countBeyondLimit(sites, positions(straight, sites), emptySet(), "", 5_000.0))
+    }
+
+    @Test
+    fun levelWithThePhoneIsBesideItOnlyNearTheRoad() {
+        // A milestone 17 km off the road was "לידך" because only the kilometre along was checked.
+        assertEquals("לידך", routeProgress(RouteSpot(offMetres = 300.0, alongMetres = 0.0, aheadMetres = 100.0)))
+        assertEquals("בגובה שלך בדרך", routeProgress(RouteSpot(offMetres = 17_000.0, alongMetres = 0.0, aheadMetres = 100.0)))
     }
 
     @Test

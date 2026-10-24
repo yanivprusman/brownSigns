@@ -56,10 +56,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.automatelinux.brownSigns.data.AHEAD_CORRIDOR_M
-import com.automatelinux.brownSigns.data.AheadGroup
+import com.automatelinux.brownSigns.data.AHEAD_LIMITS_M
 import com.automatelinux.brownSigns.data.RouteOrder
-import com.automatelinux.brownSigns.data.aheadGroup
+import com.automatelinux.brownSigns.data.isPassed
 import com.automatelinux.brownSigns.geo.formatDistance
 import com.automatelinux.brownSigns.geo.groupDigits
 import com.automatelinux.brownSigns.ui.components.CategoryChips
@@ -141,17 +140,10 @@ fun BrownSignsScreen(state: BrownSignsUiState, actions: BrownSignsActions) {
                     ) {
                         val aheadFirst = state.routeOrder == RouteOrder.AHEAD
                         itemsIndexed(state.ranked, key = { _, it -> it.site.id }) { index, ranked ->
-                            // Following the road, say where the sites stop being on the
-                            // way — otherwise the jump in kilometres reads as a bug.
-                            val group = ranked.onRoute?.takeIf { aheadFirst }?.aheadGroup()
-                            val before = state.ranked.getOrNull(index - 1)?.onRoute?.aheadGroup()
-                            if (group != null && group != AheadGroup.ON_THE_WAY && group != before) {
-                                GroupLabel(
-                                    when (group) {
-                                        AheadGroup.OFF_THE_WAY -> "רחוק מהדרך — מעל ${formatDistance(AHEAD_CORRIDOR_M)}, לפי הסדר בדרך"
-                                        else -> "כבר עברת"
-                                    },
-                                )
+                            // Following the road, say where it moves on to the ones already passed.
+                            val passed = aheadFirst && ranked.onRoute?.isPassed() == true
+                            if (passed && state.ranked.getOrNull(index - 1)?.onRoute?.isPassed() != true) {
+                                GroupLabel("כבר עברת")
                             }
                             SiteRow(
                                 ranked = ranked,
@@ -160,6 +152,9 @@ fun BrownSignsScreen(state: BrownSignsUiState, actions: BrownSignsActions) {
                                 aheadFirst = aheadFirst,
                             )
                             RowHairline()
+                        }
+                        if (aheadFirst && state.beyondLimit > 0) {
+                            item { BeyondLimitNote(state, actions) }
                         }
                         item { DatasetFooter(state) }
                     }
@@ -296,7 +291,7 @@ private fun OrderingLines(state: BrownSignsUiState, actions: BrownSignsActions) 
             LocationLine(state, actions)
             DestinationField(onClick = actions::onOpenDestinationPicker)
         }
-        is RouteState.Ready -> RouteBanner(route, state.routeOrder, actions)
+        is RouteState.Ready -> RouteBanner(route, state.routeOrder, state.aheadLimitMetres, actions)
         else -> {
             LocationLine(state, actions)
             RouteStatus(route, actions)
@@ -388,7 +383,7 @@ private fun DestinationField(onClick: () -> Unit) {
  * the two road orders, and the way back out.
  */
 @Composable
-private fun RouteBanner(route: RouteState.Ready, order: RouteOrder, actions: BrownSignsActions) {
+private fun RouteBanner(route: RouteState.Ready, order: RouteOrder, aheadLimitMetres: Double, actions: BrownSignsActions) {
     val colors = LocalSignColors.current
     val planned = route.route
     Column {
@@ -436,10 +431,27 @@ private fun RouteBanner(route: RouteState.Ready, order: RouteOrder, actions: Bro
             SignPill("הבא בדרך", selected = order == RouteOrder.AHEAD) {
                 actions.onSetRouteOrder(RouteOrder.AHEAD)
             }
-            if (order == RouteOrder.AHEAD) {
-                Spacer(Modifier.width(8.dp))
+        }
+        if (order == RouteOrder.AHEAD) {
+            // How far off the road is still "on the way" is the driver's call — a
+            // lookout is worth a kilometre, a place to sleep maybe ten.
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "עד ${formatDistance(AHEAD_CORRIDOR_M)} מהדרך",
+                    text = "עד",
+                    fontSize = 12.sp,
+                    color = colors.signInk.copy(alpha = 0.7f),
+                )
+                for (limit in AHEAD_LIMITS_M) {
+                    Spacer(Modifier.width(5.dp))
+                    SignPill(
+                        text = (limit / 1_000).roundToInt().toString(),
+                        selected = limit == aheadLimitMetres,
+                    ) { actions.onSetAheadLimit(limit) }
+                }
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "ק״מ מהדרך",
                     fontSize = 12.sp,
                     color = colors.signInk.copy(alpha = 0.7f),
                     maxLines = 1,
@@ -600,6 +612,12 @@ private fun FatalState(message: String) {
 @Composable
 private fun EmptyState(state: BrownSignsUiState, actions: BrownSignsActions) {
     val colors = LocalSignColors.current
+    if (state.routeOrder == RouteOrder.AHEAD && state.route is RouteState.Ready && state.beyondLimit > 0) {
+        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            BeyondLimitNote(state, actions)
+        }
+        return
+    }
     val what = when {
         state.query.isNotEmpty() && state.selected.isNotEmpty() ->
             "אין ${state.selected.joinToString(" או ") { it.plural }} בשם \"${state.query}\""
@@ -660,5 +678,47 @@ private fun GroupLabel(text: String) {
         fontWeight = FontWeight.Bold,
         color = LocalSignColors.current.inkDim,
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+    )
+}
+
+/**
+ * What "הבא בדרך" left out for being farther off the road than the chosen limit —
+ * said, never silent, with the two ways to see them.
+ */
+@Composable
+private fun BeyondLimitNote(state: BrownSignsUiState, actions: BrownSignsActions) {
+    val colors = LocalSignColors.current
+    val wider = AHEAD_LIMITS_M.firstOrNull { it > state.aheadLimitMetres }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "עוד ${groupDigits(state.beyondLimit)} אתרים רחוקים יותר מ־${formatDistance(state.aheadLimitMetres)} מהדרך",
+            fontSize = 14.sp,
+            color = colors.ink,
+            textAlign = TextAlign.Center,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (wider != null) {
+                NoteButton("הרחב ל־${formatDistance(wider)}") { actions.onSetAheadLimit(wider) }
+            }
+            NoteButton("הצג לפי הקרבה לדרך") { actions.onSetRouteOrder(RouteOrder.NEAR_ROAD) }
+        }
+    }
+}
+
+@Composable
+private fun NoteButton(text: String, onClick: () -> Unit) {
+    val colors = LocalSignColors.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = colors.signInk,
+        modifier = Modifier
+            .background(colors.signField, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
     )
 }

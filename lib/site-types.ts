@@ -34,6 +34,7 @@ export type Category =
   | 'heritage'
   | 'attraction'
   | 'viewpoint'
+  | 'camping'
 
 export type SiteData = {
   version: string
@@ -52,6 +53,7 @@ export const CATEGORY_ORDER: Category[] = [
   'heritage',
   'attraction',
   'viewpoint',
+  'camping',
 ]
 
 export const CATEGORY_HE: Record<Category, string> = {
@@ -62,6 +64,7 @@ export const CATEGORY_HE: Record<Category, string> = {
   heritage: 'אתר מורשת',
   attraction: 'אתר תיירות',
   viewpoint: 'תצפית',
+  camping: 'חניון לילה',
 }
 
 const EARTH_RADIUS_M = 6_371_000

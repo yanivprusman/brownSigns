@@ -9,6 +9,7 @@ import com.automatelinux.brownSigns.data.BackendUnreachable
 import com.automatelinux.brownSigns.data.RouteOrder
 import com.automatelinux.brownSigns.data.RouteRepository
 import com.automatelinux.brownSigns.data.SiteRepository
+import com.automatelinux.brownSigns.data.countBeyondLimit
 import com.automatelinux.brownSigns.data.countByCategory
 import com.automatelinux.brownSigns.data.model.Category
 import com.automatelinux.brownSigns.data.model.Destination
@@ -208,7 +209,7 @@ class BrownSignsViewModel @Inject constructor(
         val index = routeIndex?.takeIf { snapshot.route is RouteState.Ready }
         rankingJob?.cancel()
         rankingJob = viewModelScope.launch {
-            val ranked = withContext(Dispatchers.Default) {
+            val (ranked, beyond) = withContext(Dispatchers.Default) {
                 val origin = snapshot.location.position
                 if (index != null) {
                     rankAlongRoute(
@@ -219,17 +220,24 @@ class BrownSignsViewModel @Inject constructor(
                         categories = snapshot.selected,
                         query = snapshot.query,
                         order = snapshot.routeOrder,
-                    )
+                        aheadLimitMetres = snapshot.aheadLimitMetres,
+                    ) to if (snapshot.routeOrder == RouteOrder.AHEAD) {
+                        countBeyondLimit(
+                            index.sites, index.positions, snapshot.selected, snapshot.query, snapshot.aheadLimitMetres,
+                        )
+                    } else {
+                        0
+                    }
                 } else {
                     rankSites(
                         sites = all,
                         origin = origin,
                         categories = snapshot.selected,
                         query = snapshot.query,
-                    )
+                    ) to 0
                 }
             }
-            _state.value = _state.value.copy(ranked = ranked)
+            _state.value = _state.value.copy(ranked = ranked, beyondLimit = beyond)
         }
     }
 
@@ -242,6 +250,7 @@ class BrownSignsViewModel @Inject constructor(
     private fun restoreRoute() {
         routeJob = viewModelScope.launch {
             routes.loadOrder()?.let { _state.value = _state.value.copy(routeOrder = it) }
+            routes.loadAheadLimit()?.let { _state.value = _state.value.copy(aheadLimitMetres = it) }
             val saved = routes.loadSaved() ?: return@launch
             try {
                 useRoute(saved)
@@ -397,6 +406,13 @@ class BrownSignsViewModel @Inject constructor(
         _state.value = _state.value.copy(routeOrder = order)
         rerank()
         viewModelScope.launch { routes.saveOrder(order) }
+    }
+
+    override fun onSetAheadLimit(metres: Double) {
+        if (_state.value.aheadLimitMetres == metres) return
+        _state.value = _state.value.copy(aheadLimitMetres = metres)
+        rerank()
+        viewModelScope.launch { routes.saveAheadLimit(metres) }
     }
 
     // ── The list ───────────────────────────────────────────────────────────

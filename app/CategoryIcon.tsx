@@ -2,7 +2,7 @@ import type { Category } from '@/lib/site-types'
 
 /**
  * The pictogram a brown sign would carry for each kind of destination — drawn
- * rather than imported, so the page pulls no icon library for seven glyphs.
+ * rather than imported, so the page pulls no icon library for eight glyphs.
  */
 const PATHS: Record<Category, string> = {
   // a tree
@@ -19,6 +19,8 @@ const PATHS: Record<Category, string> = {
   attraction: 'M12 2a9 9 0 1 0 4 17l1 3h-3l-2-5-2 5H7l1-3A9 9 0 0 0 12 2m0 3a6 6 0 1 1 0 12 6 6 0 0 1 0-12m0 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   // mountains under a sky
   viewpoint: 'M3 19h18L14 8l-3.5 5.5L8.5 11zM6 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4',
+  // a tent
+  camping: 'M12 3 2 20h20zm0 5.2L17.6 18H14l-2-4.5-2 4.5H6.4z',
 }
 
 export function CategoryIcon({ cat, className }: { cat: Category; className?: string }) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Attractions
+import androidx.compose.material.icons.filled.Cabin
 import androidx.compose.material.icons.filled.Castle
 import androidx.compose.material.icons.filled.Forest
 import androidx.compose.material.icons.filled.Landscape
@@ -33,6 +34,7 @@ fun Category.pictogram(): ImageVector = when (this) {
     Category.HERITAGE -> Icons.Filled.Castle
     Category.ATTRACTION -> Icons.Filled.Attractions
     Category.VIEWPOINT -> Icons.Filled.Landscape
+    Category.CAMPING -> Icons.Filled.Cabin
 }
 
 val SignpostIcon: ImageVector get() = Icons.Outlined.Signpost

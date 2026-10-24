@@ -35,6 +35,15 @@ const QUERIES = {
   way["historic"](${BBOX});
 );
 out center tags;`,
+  // Where to put a tent for the night — חניוני לילה (KKL / the Nature and Parks
+  // Authority) and private campgrounds. A driver looking for one asks the same
+  // question as for any brown sign: what is on my way, and how far off the road.
+  camp: `[out:json][timeout:250];
+(
+  node["tourism"~"^(camp_site|caravan_site)$"](${BBOX});
+  way["tourism"~"^(camp_site|caravan_site)$"](${BBOX});
+);
+out center tags;`,
   protected: `[out:json][timeout:250];
 (
   way["boundary"="protected_area"](${BBOX});
@@ -95,6 +104,7 @@ const CATEGORIES = [
   'heritage',
   'attraction',
   'viewpoint',
+  'camping',
 ]
 const RANK = Object.fromEntries(CATEGORIES.map((c, i) => [c, i]))
 
@@ -132,6 +142,8 @@ const TOURISM = {
   theme_park: 'attraction',
   aquarium: 'attraction',
   viewpoint: 'viewpoint',
+  camp_site: 'camping',
+  caravan_site: 'camping',
 }
 
 function categorise(t) {
@@ -198,9 +210,11 @@ function toSite(el) {
   const cat = categorise(t)
   if (!cat) return null
 
-  const he = pick(t, 'name:he', 'name', 'alt_name:he')
+  // A campground is a place to sleep whether or not anyone named it — about one
+  // in six in OSM has no name. Anything else unnamed gets no sign.
+  const he = pick(t, 'name:he', 'name', 'alt_name:he') ?? (cat === 'camping' ? 'חניון לילה' : null)
   const en = pick(t, 'name:en', 'int_name', 'alt_name:en')
-  if (!he && !en) return null                      // an unnamed feature gets no sign
+  if (!he && !en) return null
   const displayName = he || en
   if (SURVEY_LABEL.test(displayName) || NO_LETTERS.test(displayName)) return null
 
@@ -302,12 +316,13 @@ function dedupe(sites) {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 console.error('Fetching Overpass…')
-const [poi, protectedAreas] = [
+const [poi, protectedAreas, camps] = [
   await overpass('poi', QUERIES.poi),
   await overpass('protected', QUERIES.protected),
+  await overpass('camp', QUERIES.camp),
 ]
 
-const raw = [...protectedAreas.elements, ...poi.elements]   // parks first: they win ties
+const raw = [...protectedAreas.elements, ...poi.elements, ...camps.elements]   // parks first: they win ties
 const mapped = raw.map(toSite).filter(Boolean)
 const sites = dedupe(mapped).sort((a, b) => a.he.localeCompare(b.he, 'he'))
 
