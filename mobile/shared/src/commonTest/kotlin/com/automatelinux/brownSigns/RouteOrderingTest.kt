@@ -2,7 +2,9 @@ package com.automatelinux.brownSigns
 
 import com.automatelinux.brownSigns.data.model.Category
 import com.automatelinux.brownSigns.data.model.Site
+import com.automatelinux.brownSigns.data.AheadGroup
 import com.automatelinux.brownSigns.data.RouteOrder
+import com.automatelinux.brownSigns.data.aheadGroup
 import com.automatelinux.brownSigns.data.rankAlongRoute
 import com.automatelinux.brownSigns.data.sitesNamed
 import com.automatelinux.brownSigns.geo.LatLon
@@ -96,6 +98,27 @@ class RouteOrderingTest {
             sites, positions(straight, sites), me, straight.locate(me), order = RouteOrder.AHEAD,
         )
         assertEquals(listOf("next", "soon", "lateWide", "far", "passed"), ranked.map { it.site.id })
+    }
+
+    @Test
+    fun aheadOrderKeepsFarSitesInRoadOrderToo() {
+        // The far group once sorted by distance off the road, so the kilometres
+        // ahead jumped about under "הבא בדרך". Here off-road order is the reverse
+        // of road order: the road must win.
+        val sites = listOf(
+            site("farLateNearer", 31.09, 35.022), // ~2.1 km off, 9.9 km along
+            site("farEarlyFarther", 31.06, 35.04), // ~3.8 km off, 6.7 km along
+            site("onRoad", 31.07, 35.0003), // ~30 m off, 7.8 km along
+        )
+        val me = LatLon(31.05, 35.0)
+        val ranked = rankAlongRoute(
+            sites, positions(straight, sites), me, straight.locate(me), order = RouteOrder.AHEAD,
+        )
+        assertEquals(listOf("onRoad", "farEarlyFarther", "farLateNearer"), ranked.map { it.site.id })
+        assertEquals(
+            listOf(AheadGroup.ON_THE_WAY, AheadGroup.OFF_THE_WAY, AheadGroup.OFF_THE_WAY),
+            ranked.map { it.onRoute!!.aheadGroup() },
+        )
     }
 
     @Test

@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +57,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.automatelinux.brownSigns.data.AHEAD_CORRIDOR_M
+import com.automatelinux.brownSigns.data.AheadGroup
 import com.automatelinux.brownSigns.data.RouteOrder
+import com.automatelinux.brownSigns.data.aheadGroup
 import com.automatelinux.brownSigns.geo.formatDistance
 import com.automatelinux.brownSigns.geo.groupDigits
 import com.automatelinux.brownSigns.ui.components.CategoryChips
@@ -137,12 +139,25 @@ fun BrownSignsScreen(state: BrownSignsUiState, actions: BrownSignsActions) {
                         // row is never parked underneath it.
                         contentPadding = PaddingValues(bottom = 88.dp),
                     ) {
-                        items(state.ranked, key = { it.site.id }) { ranked ->
+                        val aheadFirst = state.routeOrder == RouteOrder.AHEAD
+                        itemsIndexed(state.ranked, key = { _, it -> it.site.id }) { index, ranked ->
+                            // Following the road, say where the sites stop being on the
+                            // way — otherwise the jump in kilometres reads as a bug.
+                            val group = ranked.onRoute?.takeIf { aheadFirst }?.aheadGroup()
+                            val before = state.ranked.getOrNull(index - 1)?.onRoute?.aheadGroup()
+                            if (group != null && group != AheadGroup.ON_THE_WAY && group != before) {
+                                GroupLabel(
+                                    when (group) {
+                                        AheadGroup.OFF_THE_WAY -> "רחוק מהדרך — מעל ${formatDistance(AHEAD_CORRIDOR_M)}, לפי הסדר בדרך"
+                                        else -> "כבר עברת"
+                                    },
+                                )
+                            }
                             SiteRow(
                                 ranked = ranked,
                                 heading = state.heading,
                                 onClick = { actions.onOpenSite(ranked.site) },
-                                aheadFirst = state.routeOrder == RouteOrder.AHEAD,
+                                aheadFirst = aheadFirst,
                             )
                             RowHairline()
                         }
@@ -634,4 +649,16 @@ private fun DatasetFooter(state: BrownSignsUiState) {
         }
         Spacer(Modifier.height(2.dp))
     }
+}
+
+/** Where a route-ordered list moves on to a different kind of site. */
+@Composable
+private fun GroupLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = LocalSignColors.current.inkDim,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+    )
 }

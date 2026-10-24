@@ -114,11 +114,14 @@ enum class RouteOrder {
  * the road is the same stop to a driver, and the top of the list then reads like
  * the road itself.
  *
- * [RouteOrder.AHEAD]: sites within [AHEAD_CORRIDOR_M] of the road, in the order the
- * road reaches them; then the ones farther off, nearest the road first; then — once
- * the phone is on the road — the ones already behind it, the most recently passed
- * first. They are listed, not dropped: a list that silently lost sites would look
- * exactly like one that had none.
+ * [RouteOrder.AHEAD]: every site in the order the road reaches it — first the ones
+ * within [AHEAD_CORRIDOR_M] of the road, then the ones farther off, then — once the
+ * phone is on the road — the ones already behind it, the most recently passed
+ * first (see [AheadGroup]). Each group follows the road, never distance from it:
+ * that is the other order, and slipping into it partway down the list made the
+ * kilometres jump about under a button that promised the road. Farther sites are
+ * listed, not dropped: a list that silently lost sites would look exactly like one
+ * that had none.
  *
  * The NEAR_ROAD order depends only on the route, never on where the phone is, so it
  * does not reshuffle while driving — only the "in N km" figure moves. AHEAD moves a
@@ -141,21 +144,13 @@ fun rankAlongRoute(
             { (it.second.offMetres / OFF_ROUTE_STEP_M).toInt() },
             { it.second.alongMetres },
         )
-        RouteOrder.AHEAD -> {
-            val behind = { p: RoutePosition -> from != null && p.alongMetres - from.alongMetres < -ALONGSIDE_M }
-            compareBy<Pair<Site, RoutePosition>>(
-                { behind(it.second) },
-                { it.second.offMetres > AHEAD_CORRIDOR_M },
-                {
-                    val p = it.second
-                    when {
-                        behind(p) -> -p.alongMetres
-                        p.offMetres > AHEAD_CORRIDOR_M -> p.offMetres
-                        else -> p.alongMetres
-                    }
-                },
-            )
-        }
+        RouteOrder.AHEAD -> compareBy<Pair<Site, RoutePosition>>(
+            { aheadGroup(it.second.offMetres, from?.let { f -> it.second.alongMetres - f.alongMetres }) },
+            {
+                val p = it.second
+                if (from != null && p.alongMetres - from.alongMetres < -ALONGSIDE_M) -p.alongMetres else p.alongMetres
+            },
+        )
     }
     return filterSites(sites, categories, query)
         .map { it to positions.getValue(it.id) }
@@ -174,6 +169,19 @@ fun rankAlongRoute(
             )
         }
 }
+
+/** The parts of a [RouteOrder.AHEAD] list, in the order they are listed. */
+enum class AheadGroup { ON_THE_WAY, OFF_THE_WAY, PASSED }
+
+/** Which part of a [RouteOrder.AHEAD] list a site belongs to; [aheadMetres] is null without a fix on the road. */
+fun aheadGroup(offMetres: Double, aheadMetres: Double?): AheadGroup = when {
+    aheadMetres != null && aheadMetres < -ALONGSIDE_M -> AheadGroup.PASSED
+    offMetres > AHEAD_CORRIDOR_M -> AheadGroup.OFF_THE_WAY
+    else -> AheadGroup.ON_THE_WAY
+}
+
+/** [aheadGroup] for a ranked row. */
+fun RouteSpot.aheadGroup(): AheadGroup = aheadGroup(offMetres, aheadMetres)
 
 /**
  * Sites whose name matches, for choosing one as a destination: names that start
