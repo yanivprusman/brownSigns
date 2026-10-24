@@ -86,39 +86,44 @@ class RouteOrderingTest {
     }
 
     @Test
-    fun aheadOrderFollowsTheRoadThenPassedOnesAndLeavesFarOnesOut() {
+    fun aheadOrderFollowsTheRoadThenPassedOnesAndLeavesLongDetoursOut() {
         val sites = listOf(
-            site("far", 31.07, 35.03), // ~2.9 km east, ahead
-            site("lateWide", 31.09, 35.015), // ~1.4 km off, 9.9 km along
-            site("passed", 31.01, 35.0003), // ~30 m off, 1.1 km along — behind the phone
-            site("soon", 31.06, 35.01), // ~950 m off, 6.7 km along
-            site("next", 31.055, 35.0003), // ~30 m off, 6.1 km along
+            site("long", 31.07, 35.03), // ahead, but a 25-minute detour
+            site("noRoad", 31.08, 35.02), // ahead, no car road reaches it
+            site("lateWide", 31.09, 35.015), // 9.9 km along
+            site("passed", 31.01, 35.0003), // 1.1 km along — behind the phone
+            site("soon", 31.06, 35.01), // 6.7 km along
+            site("next", 31.055, 35.0003), // 6.1 km along
         )
-        val me = LatLon(31.05, 35.0)
-        val ranked = rankAlongRoute(
-            sites, positions(straight, sites), me, straight.locate(me), order = RouteOrder.AHEAD,
-        )
-        assertEquals(listOf("next", "soon", "lateWide", "passed"), ranked.map { it.site.id })
-        assertEquals(1, countBeyondLimit(sites, positions(straight, sites), emptySet(), "", 2_000.0))
-    }
-
-    @Test
-    fun aWiderLimitBringsFarSitesIntoRoadOrder() {
-        // Before the limit, far sites were tacked on after the near ones, sorted by
-        // distance off the road — so the kilometres ahead jumped about under
-        // "הבא בדרך". Within the limit, the road decides, however far off.
-        val sites = listOf(
-            site("farLateNearer", 31.09, 35.022), // ~2.1 km off, 9.9 km along
-            site("farEarlyFarther", 31.06, 35.04), // ~3.8 km off, 6.7 km along
-            site("onRoad", 31.07, 35.0003), // ~30 m off, 7.8 km along
-        )
+        val detours = mapOf("long" to 25 * 60, "lateWide" to 8 * 60, "passed" to 60, "soon" to 4 * 60, "next" to 30)
         val me = LatLon(31.05, 35.0)
         val ranked = rankAlongRoute(
             sites, positions(straight, sites), me, straight.locate(me),
-            order = RouteOrder.AHEAD, aheadLimitMetres = 5_000.0,
+            order = RouteOrder.AHEAD, detours = detours, aheadLimitSec = 10 * 60,
         )
-        assertEquals(listOf("farEarlyFarther", "onRoad", "farLateNearer"), ranked.map { it.site.id })
-        assertEquals(0, countBeyondLimit(sites, positions(straight, sites), emptySet(), "", 5_000.0))
+        assertEquals(listOf("next", "soon", "lateWide", "passed"), ranked.map { it.site.id })
+        assertEquals(4 * 60, ranked[1].onRoute!!.detourSec)
+        assertEquals(2, countBeyondLimit(sites, emptySet(), "", detours, 10 * 60))
+    }
+
+    @Test
+    fun aLongerDetourLimitBringsFarSitesIntoRoadOrder() {
+        // Far sites were once tacked on after the near ones, sorted by distance off
+        // the road — so the kilometres ahead jumped about under "הבא בדרך". Within
+        // the limit, the road decides, however long the detour.
+        val sites = listOf(
+            site("farLate", 31.09, 35.022), // 9.9 km along
+            site("farEarly", 31.06, 35.04), // 6.7 km along
+            site("onRoad", 31.07, 35.0003), // 7.8 km along
+        )
+        val detours = mapOf("farLate" to 12 * 60, "farEarly" to 25 * 60, "onRoad" to 0)
+        val me = LatLon(31.05, 35.0)
+        val ranked = rankAlongRoute(
+            sites, positions(straight, sites), me, straight.locate(me),
+            order = RouteOrder.AHEAD, detours = detours, aheadLimitSec = 30 * 60,
+        )
+        assertEquals(listOf("farEarly", "onRoad", "farLate"), ranked.map { it.site.id })
+        assertEquals(0, countBeyondLimit(sites, emptySet(), "", detours, 30 * 60))
     }
 
     @Test
@@ -136,6 +141,7 @@ class RouteOrderingTest {
         )
         val ranked = rankAlongRoute(
             sites, positions(straight, sites), origin = null, originOnRoute = null, order = RouteOrder.AHEAD,
+            detours = mapOf("late" to 0, "early" to 60),
         )
         assertEquals(listOf("early", "late"), ranked.map { it.site.id })
     }

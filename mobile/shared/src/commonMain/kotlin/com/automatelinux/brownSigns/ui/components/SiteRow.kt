@@ -107,6 +107,7 @@ fun SiteRow(
                         softWrap = false,
                     )
                 }
+                DetourLine(spot)
                 Text(
                     text = "${formatDistance(spot.offMetres)} מהדרך",
                     fontSize = 11.sp,
@@ -128,6 +129,7 @@ fun SiteRow(
                 } else {
                     MeasureFigure(metres)
                     if (spot != null) {
+                        DetourLine(spot)
                         Text(
                             text = routeProgress(spot),
                             fontSize = 11.sp,
@@ -162,6 +164,31 @@ fun SiteRow(
             }
         }
     }
+}
+
+/**
+ * What visiting the site adds to the trip, in driving minutes on real roads —
+ * nothing when no car road reaches it near the route, rather than a guess.
+ */
+@Composable
+private fun DetourLine(spot: RouteSpot) {
+    val sec = spot.detourSec ?: return
+    Text(
+        text = if (sec < 60) "על הדרך" else "+${formatDetour(sec)} סטייה",
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = LocalSignColors.current.measure,
+        maxLines = 1,
+        softWrap = false,
+        textAlign = TextAlign.Center,
+    )
+}
+
+/** "4 דק׳", "1:10 שע׳". */
+fun formatDetour(seconds: Int): String {
+    val minutes = (seconds + 30) / 60
+    if (minutes < 60) return "$minutes דק׳"
+    return "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')} שע׳"
 }
 
 /** A distance as the big figure of a row: the number, with its unit set small beside it. */

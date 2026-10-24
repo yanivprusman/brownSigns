@@ -220,10 +220,11 @@ class BrownSignsViewModel @Inject constructor(
                         categories = snapshot.selected,
                         query = snapshot.query,
                         order = snapshot.routeOrder,
-                        aheadLimitMetres = snapshot.aheadLimitMetres,
+                        detours = index.route.detours,
+                        aheadLimitSec = snapshot.aheadLimitSec,
                     ) to if (snapshot.routeOrder == RouteOrder.AHEAD) {
                         countBeyondLimit(
-                            index.sites, index.positions, snapshot.selected, snapshot.query, snapshot.aheadLimitMetres,
+                            index.sites, snapshot.selected, snapshot.query, index.route.detours, snapshot.aheadLimitSec,
                         )
                     } else {
                         0
@@ -250,7 +251,7 @@ class BrownSignsViewModel @Inject constructor(
     private fun restoreRoute() {
         routeJob = viewModelScope.launch {
             routes.loadOrder()?.let { _state.value = _state.value.copy(routeOrder = it) }
-            routes.loadAheadLimit()?.let { _state.value = _state.value.copy(aheadLimitMetres = it) }
+            routes.loadAheadLimit()?.let { _state.value = _state.value.copy(aheadLimitSec = it) }
             val saved = routes.loadSaved() ?: return@launch
             try {
                 useRoute(saved)
@@ -287,6 +288,7 @@ class BrownSignsViewModel @Inject constructor(
                     distanceM = road.distanceM,
                     durationSec = road.durationSec,
                     path = road.path,
+                    detours = road.detours,
                     plannedAt = System.currentTimeMillis(),
                 )
                 useRoute(planned)
@@ -408,11 +410,11 @@ class BrownSignsViewModel @Inject constructor(
         viewModelScope.launch { routes.saveOrder(order) }
     }
 
-    override fun onSetAheadLimit(metres: Double) {
-        if (_state.value.aheadLimitMetres == metres) return
-        _state.value = _state.value.copy(aheadLimitMetres = metres)
+    override fun onSetAheadLimit(seconds: Int) {
+        if (_state.value.aheadLimitSec == seconds) return
+        _state.value = _state.value.copy(aheadLimitSec = seconds)
         rerank()
-        viewModelScope.launch { routes.saveAheadLimit(metres) }
+        viewModelScope.launch { routes.saveAheadLimit(seconds) }
     }
 
     // ── The list ───────────────────────────────────────────────────────────

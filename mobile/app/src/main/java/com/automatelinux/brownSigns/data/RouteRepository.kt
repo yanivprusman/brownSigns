@@ -45,12 +45,14 @@ class RouteRepository @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
     private val http = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        // A route comes with every nearby site's detour measured on real roads —
+        // a few seconds for most trips, more for one the length of the country.
+        .readTimeout(90, TimeUnit.SECONDS)
         .build()
 
     private val saved: File get() = File(context.filesDir, "route.json")
     private val savedOrder: File get() = File(context.filesDir, "route-order.txt")
-    private val savedAheadLimit: File get() = File(context.filesDir, "ahead-limit.txt")
+    private val savedAheadLimit: File get() = File(context.filesDir, "ahead-limit-sec.txt")
 
     /** Addresses, streets and towns; [near] ranks the ones around the phone first. */
     suspend fun searchPlaces(query: String, near: LatLon?): List<Place> = withContext(Dispatchers.IO) {
@@ -100,19 +102,19 @@ class RouteRepository @Inject constructor(
         withContext(Dispatchers.IO) { savedOrder.writeText(order.name) }
     }
 
-    /** How far off the road "הבא בדרך" reaches — a preference like the order. Null if never chosen. */
-    suspend fun loadAheadLimit(): Double? = withContext(Dispatchers.IO) {
+    /** The longest detour "הבא בדרך" lists, in seconds — a preference like the order. Null if never chosen. */
+    suspend fun loadAheadLimit(): Int? = withContext(Dispatchers.IO) {
         if (!savedAheadLimit.exists()) return@withContext null
         val text = savedAheadLimit.readText().trim()
-        text.toDoubleOrNull()?.takeIf { it in AHEAD_LIMITS_M } ?: run {
+        text.toIntOrNull()?.takeIf { it in AHEAD_LIMITS_SEC } ?: run {
             Log.w(TAG, "saved ahead limit \"$text\" not one of the choices — deleting it")
             savedAheadLimit.delete()
             null
         }
     }
 
-    suspend fun saveAheadLimit(metres: Double) {
-        withContext(Dispatchers.IO) { savedAheadLimit.writeText(metres.toString()) }
+    suspend fun saveAheadLimit(seconds: Int) {
+        withContext(Dispatchers.IO) { savedAheadLimit.writeText(seconds.toString()) }
     }
 
     suspend fun clear() {

@@ -34,6 +34,8 @@ data class RouteResponse(
     val durationSec: Double,
     /** lat, lon, lat, lon, … */
     val path: List<Double>,
+    /** Site id → seconds visiting it adds to the trip; only sites a car reaches near the road. */
+    val detours: Map<String, Int>,
 )
 
 /**
@@ -47,6 +49,12 @@ data class PlannedRoute(
     val durationSec: Double,
     /** lat, lon, lat, lon, … */
     val path: List<Double>,
+    /**
+     * Site id → seconds visiting it adds to the trip, measured on real roads by the
+     * server. No default: a route saved before detours were measured cannot be
+     * read, and is discarded and planned again rather than shown without them.
+     */
+    val detours: Map<String, Int>,
     /** Epoch milliseconds. */
     val plannedAt: Long,
 )

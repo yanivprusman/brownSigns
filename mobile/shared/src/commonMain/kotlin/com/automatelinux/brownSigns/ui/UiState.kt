@@ -1,6 +1,6 @@
 package com.automatelinux.brownSigns.ui
 
-import com.automatelinux.brownSigns.data.DEFAULT_AHEAD_LIMIT_M
+import com.automatelinux.brownSigns.data.DEFAULT_AHEAD_LIMIT_SEC
 import com.automatelinux.brownSigns.data.RankedSite
 import com.automatelinux.brownSigns.data.RouteOrder
 import com.automatelinux.brownSigns.data.model.Category
@@ -90,9 +90,9 @@ data class BrownSignsUiState(
     val route: RouteState = RouteState.None,
     /** How a [RouteState.Ready] route orders the list; kept between trips. */
     val routeOrder: RouteOrder = RouteOrder.NEAR_ROAD,
-    /** How far off the road [RouteOrder.AHEAD] still counts as on the way; kept between trips. */
-    val aheadLimitMetres: Double = DEFAULT_AHEAD_LIMIT_M,
-    /** Sites matching the filters that [RouteOrder.AHEAD] leaves out for being farther than that. */
+    /** The longest detour, in seconds, [RouteOrder.AHEAD] still counts as on the way; kept between trips. */
+    val aheadLimitSec: Int = DEFAULT_AHEAD_LIMIT_SEC,
+    /** Sites matching the filters that [RouteOrder.AHEAD] leaves out: a longer detour, or no road. */
     val beyondLimit: Int = 0,
     /** Null while the destination sheet is closed. */
     val picker: DestinationPickerState? = null,
@@ -115,5 +115,5 @@ interface BrownSignsActions {
     fun onRetryRoute()
     fun onClearRoute()
     fun onSetRouteOrder(order: RouteOrder)
-    fun onSetAheadLimit(metres: Double)
+    fun onSetAheadLimit(seconds: Int)
 }

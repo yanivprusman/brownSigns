@@ -31,6 +31,8 @@ data class RouteSpot(
      * somewhere off the route would be a number about a different trip.
      */
     val aheadMetres: Double?,
+    /** Seconds visiting the site adds to the trip, on real roads; null when no car road reaches it near the route. */
+    val detourSec: Int? = null,
 )
 
 /**
@@ -99,9 +101,10 @@ enum class RouteOrder {
 
     /**
      * The order the road reaches them — the next one coming up first. Only sites
-     * within the driver's chosen detour ([AHEAD_LIMITS_M]) are listed: a site 20 km
-     * off the road is not "on the way", and in road order it would sit between two
-     * that are beside it. [countBeyondLimit] says how many were left out.
+     * within the driver's chosen detour, in minutes of driving ([AHEAD_LIMITS_SEC]),
+     * are listed: a site an hour off the road is not "on the way", and in road
+     * order it would sit between two that are beside it. [countBeyondLimit] says
+     * how many were left out.
      */
     AHEAD,
 }
@@ -114,7 +117,7 @@ enum class RouteOrder {
  * the road is the same stop to a driver, and the top of the list then reads like
  * the road itself.
  *
- * [RouteOrder.AHEAD]: only sites within [aheadLimitMetres] of the road, in the
+ * [RouteOrder.AHEAD]: only sites whose detour ([detours]) is at most [aheadLimitSec], in the
  * order the road reaches them; then — once the phone is on the road — the ones
  * already behind it, the most recently passed first. The farther ones are left
  * out, not tacked on at the end: sorted after the near ones by any rule, they made
@@ -135,7 +138,8 @@ fun rankAlongRoute(
     categories: Set<Category> = emptySet(),
     query: String = "",
     order: RouteOrder = RouteOrder.NEAR_ROAD,
-    aheadLimitMetres: Double = DEFAULT_AHEAD_LIMIT_M,
+    detours: Map<String, Int> = emptyMap(),
+    aheadLimitSec: Int = DEFAULT_AHEAD_LIMIT_SEC,
 ): List<RankedSite> {
     val from = originOnRoute?.takeIf { it.offMetres <= ON_ROUTE_M }
     val comparator = when (order) {
@@ -150,7 +154,7 @@ fun rankAlongRoute(
     }
     return filterSites(sites, categories, query)
         .map { it to positions.getValue(it.id) }
-        .filter { order != RouteOrder.AHEAD || it.second.offMetres <= aheadLimitMetres }
+        .filter { order != RouteOrder.AHEAD || withinDetour(detours[it.first.id], aheadLimitSec) }
         .sortedWith(comparator)
         .map { (site, position) ->
             val there = LatLon(site.lat, site.lon)
@@ -162,6 +166,7 @@ fun rankAlongRoute(
                     offMetres = position.offMetres,
                     alongMetres = position.alongMetres,
                     aheadMetres = from?.let { position.alongMetres - it.alongMetres },
+                    detourSec = detours[site.id],
                 ),
             )
         }
@@ -173,14 +178,19 @@ private fun isPassed(p: RoutePosition, from: RoutePosition?) =
 /** Behind the phone on the road — listed last in [RouteOrder.AHEAD]. */
 fun RouteSpot.isPassed(): Boolean = aheadMetres != null && aheadMetres < -ALONGSIDE_M
 
-/** How many sites matching the filters [RouteOrder.AHEAD] leaves out for being farther than [aheadLimitMetres] off the road. */
+private fun withinDetour(detourSec: Int?, limitSec: Int) = detourSec != null && detourSec <= limitSec
+
+/**
+ * How many sites matching the filters [RouteOrder.AHEAD] leaves out: a longer
+ * detour than [aheadLimitSec], or none measured — no car road near the route.
+ */
 fun countBeyondLimit(
     sites: List<Site>,
-    positions: Map<String, RoutePosition>,
     categories: Set<Category>,
     query: String,
-    aheadLimitMetres: Double,
-): Int = filterSites(sites, categories, query).count { positions.getValue(it.id).offMetres > aheadLimitMetres }
+    detours: Map<String, Int>,
+    aheadLimitSec: Int,
+): Int = filterSites(sites, categories, query).count { !withinDetour(detours[it.id], aheadLimitSec) }
 
 /**
  * Sites whose name matches, for choosing one as a destination: names that start
@@ -216,12 +226,13 @@ private const val OFF_ROUTE_STEP_M = 100.0
 private const val ON_ROUTE_M = 2_000.0
 
 /**
- * How far off the road the driver will go — the choices [RouteOrder.AHEAD] offers.
- * Straight-line distance from the road, so a dirt track makes the real detour longer.
+ * How many minutes a driver will add to the trip for a stop — the choices
+ * [RouteOrder.AHEAD] offers, in seconds. A lookout is worth five, a place to
+ * sleep maybe thirty.
  */
-val AHEAD_LIMITS_M = listOf(1_000.0, 2_000.0, 5_000.0, 10_000.0, 20_000.0)
+val AHEAD_LIMITS_SEC = listOf(5, 10, 15, 30, 60).map { it * 60 }
 
-const val DEFAULT_AHEAD_LIMIT_M = 2_000.0
+const val DEFAULT_AHEAD_LIMIT_SEC = 10 * 60
 
 /** Within this far of the road, a site level with the phone is "beside you". */
 const val BESIDE_ROAD_M = 1_000.0

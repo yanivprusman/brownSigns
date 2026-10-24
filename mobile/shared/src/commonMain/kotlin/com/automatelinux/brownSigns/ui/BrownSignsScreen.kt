@@ -56,7 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.automatelinux.brownSigns.data.AHEAD_LIMITS_M
+import com.automatelinux.brownSigns.data.AHEAD_LIMITS_SEC
 import com.automatelinux.brownSigns.data.RouteOrder
 import com.automatelinux.brownSigns.data.isPassed
 import com.automatelinux.brownSigns.geo.formatDistance
@@ -291,7 +291,7 @@ private fun OrderingLines(state: BrownSignsUiState, actions: BrownSignsActions) 
             LocationLine(state, actions)
             DestinationField(onClick = actions::onOpenDestinationPicker)
         }
-        is RouteState.Ready -> RouteBanner(route, state.routeOrder, state.aheadLimitMetres, actions)
+        is RouteState.Ready -> RouteBanner(route, state.routeOrder, state.aheadLimitSec, actions)
         else -> {
             LocationLine(state, actions)
             RouteStatus(route, actions)
@@ -383,7 +383,7 @@ private fun DestinationField(onClick: () -> Unit) {
  * the two road orders, and the way back out.
  */
 @Composable
-private fun RouteBanner(route: RouteState.Ready, order: RouteOrder, aheadLimitMetres: Double, actions: BrownSignsActions) {
+private fun RouteBanner(route: RouteState.Ready, order: RouteOrder, aheadLimitSec: Int, actions: BrownSignsActions) {
     val colors = LocalSignColors.current
     val planned = route.route
     Column {
@@ -433,8 +433,8 @@ private fun RouteBanner(route: RouteState.Ready, order: RouteOrder, aheadLimitMe
             }
         }
         if (order == RouteOrder.AHEAD) {
-            // How far off the road is still "on the way" is the driver's call — a
-            // lookout is worth a kilometre, a place to sleep maybe ten.
+            // How long a stop may add to the trip is the driver's call — a lookout
+            // is worth five minutes, a place to sleep maybe thirty.
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -442,16 +442,16 @@ private fun RouteBanner(route: RouteState.Ready, order: RouteOrder, aheadLimitMe
                     fontSize = 12.sp,
                     color = colors.signInk.copy(alpha = 0.7f),
                 )
-                for (limit in AHEAD_LIMITS_M) {
+                for (limit in AHEAD_LIMITS_SEC) {
                     Spacer(Modifier.width(5.dp))
                     SignPill(
-                        text = (limit / 1_000).roundToInt().toString(),
-                        selected = limit == aheadLimitMetres,
+                        text = (limit / 60).toString(),
+                        selected = limit == aheadLimitSec,
                     ) { actions.onSetAheadLimit(limit) }
                 }
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = "ק״מ מהדרך",
+                    text = "דק׳ סטייה",
                     fontSize = 12.sp,
                     color = colors.signInk.copy(alpha = 0.7f),
                     maxLines = 1,
@@ -682,27 +682,27 @@ private fun GroupLabel(text: String) {
 }
 
 /**
- * What "הבא בדרך" left out for being farther off the road than the chosen limit —
+ * What "הבא בדרך" left out for a longer detour than the chosen limit, or no road —
  * said, never silent, with the two ways to see them.
  */
 @Composable
 private fun BeyondLimitNote(state: BrownSignsUiState, actions: BrownSignsActions) {
     val colors = LocalSignColors.current
-    val wider = AHEAD_LIMITS_M.firstOrNull { it > state.aheadLimitMetres }
+    val wider = AHEAD_LIMITS_SEC.firstOrNull { it > state.aheadLimitSec }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "עוד ${groupDigits(state.beyondLimit)} אתרים רחוקים יותר מ־${formatDistance(state.aheadLimitMetres)} מהדרך",
+            text = "עוד ${groupDigits(state.beyondLimit)} אתרים: סטייה של יותר מ־${state.aheadLimitSec / 60} דק׳, או שאין אליהם דרך לרכב",
             fontSize = 14.sp,
             color = colors.ink,
             textAlign = TextAlign.Center,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (wider != null) {
-                NoteButton("הרחב ל־${formatDistance(wider)}") { actions.onSetAheadLimit(wider) }
+                NoteButton("הרחב ל־${wider / 60} דק׳") { actions.onSetAheadLimit(wider) }
             }
             NoteButton("הצג לפי הקרבה לדרך") { actions.onSetRouteOrder(RouteOrder.NEAR_ROAD) }
         }
